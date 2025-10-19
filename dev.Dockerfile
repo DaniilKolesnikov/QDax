@@ -6,9 +6,9 @@ ENV PIPENV_VENV_IN_PROJECT=true PIP_NO_CACHE_DIR=false PIP_DISABLE_PIP_VERSION_C
 ENV PATH=${CONDA_DIR}/bin:${PATH}
 ENV MAMBA_ROOT_PREFIX="/opt/conda"
 
-COPY requirements.txt /tmp/requirements.txt
-COPY requirements-dev.txt /tmp/requirements-dev.txt
-COPY environment.yaml /tmp/environment.yaml
+COPY QDax/requirements.txt /tmp/requirements.txt
+COPY QDax/requirements-dev.txt /tmp/requirements-dev.txt
+COPY QDax/environment.yaml /tmp/environment.yaml
 
 RUN micromamba create -y --file /tmp/environment.yaml \
     && micromamba clean --all --yes \
@@ -16,18 +16,20 @@ RUN micromamba create -y --file /tmp/environment.yaml \
 
 
 FROM python as test-image
-ENV PATH=/opt/conda/envs/qdaxpy310/bin/:$PATH APP_FOLDER=/app
-ENV PYTHONPATH=$APP_FOLDER:$PYTHONPATH
+ENV APP_FOLDER=/workspaces/baka
+ENV PATH=/opt/conda/envs/qdaxpy310/bin/:$PATH
+ENV PYTHONPATH=${APP_FOLDER}/QDax:${APP_FOLDER}/tensorneat:${PYTHONPATH}
 
 COPY --from=conda /opt/conda/envs/. /opt/conda/envs/
-COPY requirements-dev.txt ./
+COPY QDax/requirements-dev.txt ./
 
 RUN pip install -r requirements-dev.txt
 
 
 FROM nvidia/cuda:11.5.2-cudnn8-devel-ubuntu20.04 as cuda-image
-ENV PATH=/opt/conda/envs/qdaxpy310/bin/:$PATH APP_FOLDER=/app
-ENV PYTHONPATH=$APP_FOLDER:$PYTHONPATH
+ENV APP_FOLDER=/workspaces/baka
+ENV PATH=/opt/conda/envs/qdaxpy310/bin/:$PATH
+ENV PYTHONPATH=${APP_FOLDER}/QDax:${APP_FOLDER}/tensorneat:${PYTHONPATH}
 
 
 ENV DISTRO ubuntu2004
@@ -70,7 +72,7 @@ RUN apt-get update && \
     libosmesa6-dev \
     patchelf \
     python3-opengl \
-    python3-dev=3.10* \
+    python3-dev \
     python3-pip \
     screen \
     sudo \
@@ -83,7 +85,7 @@ RUN apt-get update && \
     rm -rf /var/lib/apt/lists/*
 
 
-COPY requirements-dev.txt /tmp/requirements-dev.txt
+COPY QDax/requirements-dev.txt /tmp/requirements-dev.txt
 RUN pip --no-cache-dir install -r /tmp/requirements-dev.txt && rm -rf /tmp/*
 USER $USER
 
@@ -91,11 +93,12 @@ FROM cuda-image as run-image
 # The run-image (default) is the same as the dev-image with the some files directly
 # copied inside
 
-COPY qdax qdax
-COPY setup.py ./
-COPY README.md ./
+COPY QDax/qdax qdax
+COPY QDax/setup.py ./
+COPY QDax/README.md ./
+COPY tensorneat tensorneat
 
-RUN pip install .
+RUN pip install ./tensorneat && pip install .
 
 WORKDIR /
 

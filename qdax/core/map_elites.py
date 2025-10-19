@@ -1,10 +1,12 @@
 """Core components of the MAP-Elites algorithm."""
 
 from __future__ import annotations
+import time
 
 from typing import Any, Callable, Optional, Tuple
 
 import jax
+import jax.numpy as jnp
 
 from qdax.core.containers.mapelites_repertoire import MapElitesRepertoire
 from qdax.core.emitters.emitter import Emitter, EmitterState
@@ -144,7 +146,9 @@ class MAPElites:
 
         # calculate the initial metrics
         metrics = self._metrics_function(repertoire)
-
+        metrics['ask_time'] = jnp.array(jnp.nan)
+        metrics['score_time'] = jnp.array(jnp.nan)
+        metrics['tell_time'] = jnp.array(jnp.nan)
         return repertoire, emitter_state, metrics
 
     def update(
@@ -176,15 +180,20 @@ class MAPElites:
             raise ValueError("Scoring function is not set.")
 
         # generate offsprings with the emitter
+        start = time.time()
         key, subkey = jax.random.split(key)
         genotypes, extra_info = self.ask(repertoire, emitter_state, subkey)
+        ask_time = time.time() - start
 
         # scores the offsprings
+        start = time.time()
         key, subkey = jax.random.split(key)
         (fitnesses, descriptors, extra_scores) = self._scoring_function(
             genotypes, subkey
         )
+        score_time = time.time() - start
 
+        start = time.time()
         repertoire, emitter_state, metrics = self.tell(
             genotypes=genotypes,
             fitnesses=fitnesses,
@@ -194,6 +203,10 @@ class MAPElites:
             extra_scores=extra_scores,
             extra_info=extra_info,
         )
+        tell_time = time.time() - start
+        metrics["ask_time"] = ask_time
+        metrics["score_time"] = score_time
+        metrics["tell_time"] = tell_time
         return repertoire, emitter_state, metrics
 
     def scan_update(
